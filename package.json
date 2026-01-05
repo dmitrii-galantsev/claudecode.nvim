@@ -1,0 +1,29 @@
+{
+  "name": "claudecode-mcp-bridge",
+  "version": "2.0.0",
+  "description": "MCP bridge to expose claudecode.nvim tools to Claude Code",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "claudecode-mcp-bridge": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "start": "node dist/index.js",
+    "clean": "rm -rf dist",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "ws": "^8.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/ws": "^8.0.0",
+    "typescript": "^5.0.0"
+  }
+}
