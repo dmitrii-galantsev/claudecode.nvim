@@ -173,6 +173,26 @@ describe("Tools Module", function()
     it("should handle valid tool invocation and return result (e.g., getOpenEditors)", function()
       -- The 'tools' module and its handlers were loaded in setup() when _G.vim was 'mock_vim'.
       -- So, we need to modify the spies on the 'mock_vim' instance directly.
+
+      -- New window/tabpage-based mocks
+      mock_vim.api.nvim_list_tabpages = spy.new(function()
+        return { 1 }
+      end)
+      mock_vim.api.nvim_tabpage_list_wins = spy.new(function()
+        return { 1000 }
+      end)
+      mock_vim.api.nvim_win_get_buf = spy.new(function()
+        return 1
+      end)
+      mock_vim.api.nvim_get_current_win = spy.new(function()
+        return 1000
+      end)
+      mock_vim.api.nvim_get_current_tabpage = spy.new(function()
+        return 1
+      end)
+      mock_vim.api.nvim_win_get_cursor = spy.new(function()
+        return { 10, 5 }
+      end)
       mock_vim.api.nvim_list_bufs = spy.new(function()
         return { 1 }
       end)
@@ -201,12 +221,6 @@ describe("Tools Module", function()
         else
           return nil
         end
-      end)
-      mock_vim.api.nvim_get_current_buf = spy.new(function()
-        return 1
-      end)
-      mock_vim.api.nvim_get_current_tabpage = spy.new(function()
-        return 1
       end)
       mock_vim.api.nvim_buf_line_count = spy.new(function(b)
         if b == 1 then
@@ -253,12 +267,18 @@ describe("Tools Module", function()
       expect(parsed_result.tabs[1].label).to_be("file.lua")
       expect(result_obj.error).to_be_nil() -- "Expected .error to be nil for successful call"
 
-      expect(mock_vim.api.nvim_list_bufs.calls).to_be_table() -- Check if .calls table exists
-      expect(#mock_vim.api.nvim_list_bufs.calls > 0).to_be_true() -- Then, check if called
-      expect(mock_vim.api.nvim_buf_is_loaded.calls[1].vals[1]).to_be(1) -- Check first arg of first call
-      expect(mock_vim.fn.buflisted.calls[1].vals[1]).to_be(1) -- Check first arg of first call
+      -- Check that window/tabpage APIs were called
+      expect(mock_vim.api.nvim_list_tabpages.calls).to_be_table()
+      expect(#mock_vim.api.nvim_list_tabpages.calls > 0).to_be_true()
+      expect(mock_vim.api.nvim_tabpage_list_wins.calls).to_be_table()
+      expect(#mock_vim.api.nvim_tabpage_list_wins.calls > 0).to_be_true()
+      expect(mock_vim.api.nvim_win_get_buf.calls).to_be_table()
+      expect(#mock_vim.api.nvim_win_get_buf.calls > 0).to_be_true()
+
+      -- Check that buffer info was retrieved
       expect(mock_vim.api.nvim_buf_get_name.calls[1].vals[1]).to_be(1) -- Check first arg of first call
       expect(mock_vim.api.nvim_buf_get_option.calls[1].vals[1]).to_be(1) -- Check first arg of first call
+
       -- Check that both 'filetype' and 'modified' options were requested, regardless of order
       local get_option_calls = mock_vim.api.nvim_buf_get_option.calls
       local options_requested = {}

@@ -17,7 +17,25 @@ describe("Tool: get_open_editors", function()
       return require("tests.busted_setup").json_encode(data)
     end)
 
-    -- Default mocks
+    -- Default mocks for new window/tabpage-based implementation
+    _G.vim.api.nvim_list_tabpages = spy.new(function()
+      return { 1 }
+    end)
+    _G.vim.api.nvim_tabpage_list_wins = spy.new(function()
+      return {}
+    end)
+    _G.vim.api.nvim_win_get_buf = spy.new(function()
+      return 1
+    end)
+    _G.vim.api.nvim_get_current_win = spy.new(function()
+      return 1000
+    end)
+    _G.vim.api.nvim_get_current_tabpage = spy.new(function()
+      return 1
+    end)
+    _G.vim.api.nvim_win_get_cursor = spy.new(function()
+      return { 1, 0 }
+    end)
     _G.vim.api.nvim_list_bufs = spy.new(function()
       return {}
     end)
@@ -33,12 +51,6 @@ describe("Tool: get_open_editors", function()
     _G.vim.api.nvim_buf_get_option = spy.new(function()
       return false
     end)
-    _G.vim.api.nvim_get_current_buf = spy.new(function()
-      return 1
-    end)
-    _G.vim.api.nvim_get_current_tabpage = spy.new(function()
-      return 1
-    end)
     _G.vim.api.nvim_buf_line_count = spy.new(function()
       return 10
     end)
@@ -53,13 +65,17 @@ describe("Tool: get_open_editors", function()
   after_each(function()
     package.loaded["claudecode.tools.get_open_editors"] = nil
     -- Clear mocks
+    _G.vim.api.nvim_list_tabpages = nil
+    _G.vim.api.nvim_tabpage_list_wins = nil
+    _G.vim.api.nvim_win_get_buf = nil
+    _G.vim.api.nvim_get_current_win = nil
+    _G.vim.api.nvim_get_current_tabpage = nil
+    _G.vim.api.nvim_win_get_cursor = nil
     _G.vim.api.nvim_list_bufs = nil
     _G.vim.api.nvim_buf_is_loaded = nil
     _G.vim.fn.buflisted = nil
     _G.vim.api.nvim_buf_get_name = nil
     _G.vim.api.nvim_buf_get_option = nil
-    _G.vim.api.nvim_get_current_buf = nil
-    _G.vim.api.nvim_get_current_tabpage = nil
     _G.vim.api.nvim_buf_line_count = nil
     _G.vim.fn.fnamemodify = nil
     _G.vim.json.encode = nil
@@ -78,101 +94,57 @@ describe("Tool: get_open_editors", function()
     expect(#parsed_result.tabs).to_be(0)
   end)
 
-  it("should return a list of open and listed editors", function()
-    -- Ensure fresh api and fn tables for this specific test's mocks
-    _G.vim.api = {} -- Keep api mock specific to this test's needs
-    _G.vim.fn = { ---@type vim_fn_table
-      -- Add common stubs, buflisted will be spied below
-      mode = function()
-        return "n"
-      end,
-      delete = function(_, _)
-        return 0
-      end,
-      filereadable = function(_)
+  it("should return a list of open editors from windows across tabpages", function()
+    -- Mock window/tabpage structure: 2 tabpages, with windows containing different buffers
+    -- Tabpage 1: window 1000 (buf 1), window 1001 (buf 2)
+    -- Hidden buffer 3 (loaded but not in any window)
+    _G.vim.api.nvim_list_tabpages = spy.new(function()
+      return { 1 }
+    end)
+    _G.vim.api.nvim_tabpage_list_wins = spy.new(function(tabpage)
+      if tabpage == 1 then
+        return { 1000, 1001 }
+      end
+      return {}
+    end)
+    _G.vim.api.nvim_win_get_buf = spy.new(function(win)
+      if win == 1000 then
         return 1
-      end,
-      fnamemodify = function(fname, _)
-        return fname
-      end,
-      expand = function(s, _)
-        return s
-      end,
-      getcwd = function()
-        return "/mock/cwd"
-      end,
-      mkdir = function(_, _, _)
-        return 1
-      end,
-      buflisted = function(_)
-        return 1
-      end, -- Stub for type, will be spied
-      -- buflisted will be spied
-      bufname = function(_)
-        return "mockbuffer"
-      end,
-      bufnr = function(_)
-        return 1
-      end,
-      win_getid = function()
-        return 1
-      end,
-      win_gotoid = function(_)
-        return true
-      end,
-      line = function(_)
-        return 1
-      end,
-      col = function(_)
-        return 1
-      end,
-      virtcol = function(_)
-        return 1
-      end,
-      getpos = function(_)
-        return { 0, 1, 1, 0 }
-      end,
-      setpos = function(_, _)
-        return true
-      end,
-      tempname = function()
-        return "/tmp/mocktemp"
-      end,
-      globpath = function(_, _)
-        return ""
-      end,
-      stdpath = function(_)
-        return "/mock/stdpath"
-      end,
-      json_encode = function(_)
-        return "{}"
-      end,
-      json_decode = function(_)
-        return {}
-      end,
-      termopen = function(_, _)
-        return 0
-      end,
-    }
-
+      elseif win == 1001 then
+        return 2
+      end
+      return 0
+    end)
+    _G.vim.api.nvim_get_current_win = spy.new(function()
+      return 1000 -- Window with buffer 1 is active
+    end)
+    _G.vim.api.nvim_get_current_tabpage = spy.new(function()
+      return 1
+    end)
+    _G.vim.api.nvim_win_get_cursor = spy.new(function(win)
+      if win == 1000 then
+        return { 10, 5 }
+      elseif win == 1001 then
+        return { 25, 0 }
+      end
+      return { 1, 0 }
+    end)
     _G.vim.api.nvim_list_bufs = spy.new(function()
-      return { 1, 2, 3 }
+      return { 1, 2 } -- No hidden buffers in this test
     end)
     _G.vim.api.nvim_buf_is_loaded = spy.new(function(bufnr)
-      return bufnr == 1 or bufnr == 2 -- Buffer 3 is not loaded
+      return bufnr == 1 or bufnr == 2
     end)
     _G.vim.fn.buflisted = spy.new(function(bufnr)
-      -- The handler checks `vim.fn.buflisted(bufnr) == 1`
       if bufnr == 1 or bufnr == 2 then
         return 1
       end
-      return 0 -- Buffer 3 not listed
+      return 0
     end)
     _G.vim.api.nvim_buf_get_name = spy.new(function(bufnr)
       if bufnr == 1 then
         return "/path/to/file1.lua"
-      end
-      if bufnr == 2 then
+      elseif bufnr == 2 then
         return "/path/to/file2.txt"
       end
       return ""
@@ -189,12 +161,6 @@ describe("Tool: get_open_editors", function()
       end
       return false
     end)
-    _G.vim.api.nvim_get_current_buf = spy.new(function()
-      return 1 -- Buffer 1 is active
-    end)
-    _G.vim.api.nvim_get_current_tabpage = spy.new(function()
-      return 1
-    end)
     _G.vim.api.nvim_buf_line_count = spy.new(function(bufnr)
       if bufnr == 1 then
         return 100
@@ -205,7 +171,7 @@ describe("Tool: get_open_editors", function()
     end)
     _G.vim.fn.fnamemodify = spy.new(function(path, modifier)
       if modifier == ":t" then
-        return path:match("[^/]+$") or path -- Extract filename
+        return path:match("[^/]+$") or path
       end
       return path
     end)
@@ -224,17 +190,25 @@ describe("Tool: get_open_editors", function()
     expect(parsed_result.tabs).to_be_table()
     expect(#parsed_result.tabs).to_be(2)
 
+    -- First tab (active window)
     expect(parsed_result.tabs[1].uri).to_be("file:///path/to/file1.lua")
     expect(parsed_result.tabs[1].isActive).to_be_true()
     expect(parsed_result.tabs[1].label).to_be("file1.lua")
     expect(parsed_result.tabs[1].languageId).to_be("lua")
     expect(parsed_result.tabs[1].isDirty).to_be_false()
+    expect(parsed_result.tabs[1].groupIndex).to_be(0) -- tabpage 1, 0-based
+    expect(parsed_result.tabs[1].viewColumn).to_be(1) -- first window
+    expect(parsed_result.tabs[1].cursor.line).to_be(9) -- 0-based (10 - 1)
+    expect(parsed_result.tabs[1].cursor.character).to_be(5)
 
+    -- Second tab (inactive window)
     expect(parsed_result.tabs[2].uri).to_be("file:///path/to/file2.txt")
     expect(parsed_result.tabs[2].isActive).to_be_false()
     expect(parsed_result.tabs[2].label).to_be("file2.txt")
     expect(parsed_result.tabs[2].languageId).to_be("text")
     expect(parsed_result.tabs[2].isDirty).to_be_true()
+    expect(parsed_result.tabs[2].groupIndex).to_be(0) -- same tabpage
+    expect(parsed_result.tabs[2].viewColumn).to_be(2) -- second window
   end)
 
   it("should include VS Code-compatible fields for each tab", function()
@@ -245,7 +219,25 @@ describe("Tool: get_open_editors", function()
       end,
     }
 
-    -- Mock all necessary API calls
+    -- Mock window/tabpage structure: 1 tabpage, 1 window, 1 buffer
+    _G.vim.api.nvim_list_tabpages = spy.new(function()
+      return { 1 }
+    end)
+    _G.vim.api.nvim_tabpage_list_wins = spy.new(function()
+      return { 1000 }
+    end)
+    _G.vim.api.nvim_win_get_buf = spy.new(function()
+      return 1
+    end)
+    _G.vim.api.nvim_get_current_win = spy.new(function()
+      return 1000
+    end)
+    _G.vim.api.nvim_get_current_tabpage = spy.new(function()
+      return 1
+    end)
+    _G.vim.api.nvim_win_get_cursor = spy.new(function()
+      return { 15, 8 }
+    end)
     _G.vim.api.nvim_list_bufs = spy.new(function()
       return { 1 }
     end)
@@ -265,12 +257,6 @@ describe("Tool: get_open_editors", function()
         return "lua"
       end
       return nil
-    end)
-    _G.vim.api.nvim_get_current_buf = spy.new(function()
-      return 1
-    end)
-    _G.vim.api.nvim_get_current_tabpage = spy.new(function()
-      return 1
     end)
     _G.vim.api.nvim_buf_line_count = spy.new(function()
       return 42
@@ -305,12 +291,29 @@ describe("Tool: get_open_editors", function()
     expect(tab.languageId).to_be("lua")
     expect(tab.lineCount).to_be(42)
     expect(tab.isUntitled).to_be_false()
+    -- New fields
+    expect(tab.windowId).to_be(1000)
+    expect(tab.cursor.line).to_be(14) -- 0-based
+    expect(tab.cursor.character).to_be(8)
 
     -- Clean up selection module mock
     package.loaded["claudecode.selection"] = nil
   end)
 
-  it("should filter out buffers that are not loaded", function()
+  it("should filter out hidden buffers that are not loaded", function()
+    -- No windows, so test hidden buffer filtering
+    _G.vim.api.nvim_list_tabpages = spy.new(function()
+      return { 1 }
+    end)
+    _G.vim.api.nvim_tabpage_list_wins = spy.new(function()
+      return {} -- No windows
+    end)
+    _G.vim.api.nvim_get_current_win = spy.new(function()
+      return 1000
+    end)
+    _G.vim.api.nvim_get_current_tabpage = spy.new(function()
+      return 1
+    end)
     _G.vim.api.nvim_list_bufs = spy.new(function()
       return { 1 }
     end)
@@ -331,7 +334,20 @@ describe("Tool: get_open_editors", function()
     expect(#parsed_result.tabs).to_be(0)
   end)
 
-  it("should filter out buffers that are not listed", function()
+  it("should filter out hidden buffers that are not listed", function()
+    -- No windows, so test hidden buffer filtering
+    _G.vim.api.nvim_list_tabpages = spy.new(function()
+      return { 1 }
+    end)
+    _G.vim.api.nvim_tabpage_list_wins = spy.new(function()
+      return {} -- No windows
+    end)
+    _G.vim.api.nvim_get_current_win = spy.new(function()
+      return 1000
+    end)
+    _G.vim.api.nvim_get_current_tabpage = spy.new(function()
+      return 1
+    end)
     _G.vim.api.nvim_list_bufs = spy.new(function()
       return { 1 }
     end)
@@ -353,6 +369,25 @@ describe("Tool: get_open_editors", function()
   end)
 
   it("should filter out buffers with no file path", function()
+    -- Window with empty path buffer should be filtered
+    _G.vim.api.nvim_list_tabpages = spy.new(function()
+      return { 1 }
+    end)
+    _G.vim.api.nvim_tabpage_list_wins = spy.new(function()
+      return { 1000 }
+    end)
+    _G.vim.api.nvim_win_get_buf = spy.new(function()
+      return 1
+    end)
+    _G.vim.api.nvim_get_current_win = spy.new(function()
+      return 1000
+    end)
+    _G.vim.api.nvim_get_current_tabpage = spy.new(function()
+      return 1
+    end)
+    _G.vim.api.nvim_win_get_cursor = spy.new(function()
+      return { 1, 0 }
+    end)
     _G.vim.api.nvim_list_bufs = spy.new(function()
       return { 1 }
     end)
@@ -363,13 +398,87 @@ describe("Tool: get_open_editors", function()
       return 1
     end)
     _G.vim.api.nvim_buf_get_name = spy.new(function()
-      return ""
-    end) -- Empty path
+      return "" -- Empty path
+    end)
 
     local success, result = pcall(get_open_editors_handler, {})
     expect(success).to_be_true()
     expect(result.content).to_be_table()
     local parsed_result = require("tests.busted_setup").json_decode(result.content[1].text)
     expect(#parsed_result.tabs).to_be(0)
+  end)
+
+  it("should include hidden buffers with isHidden flag", function()
+    -- Window has buffer 1, but buffer 2 is a hidden loaded buffer
+    _G.vim.api.nvim_list_tabpages = spy.new(function()
+      return { 1 }
+    end)
+    _G.vim.api.nvim_tabpage_list_wins = spy.new(function()
+      return { 1000 }
+    end)
+    _G.vim.api.nvim_win_get_buf = spy.new(function()
+      return 1
+    end)
+    _G.vim.api.nvim_get_current_win = spy.new(function()
+      return 1000
+    end)
+    _G.vim.api.nvim_get_current_tabpage = spy.new(function()
+      return 1
+    end)
+    _G.vim.api.nvim_win_get_cursor = spy.new(function()
+      return { 1, 0 }
+    end)
+    _G.vim.api.nvim_list_bufs = spy.new(function()
+      return { 1, 2 } -- Buffer 2 is hidden
+    end)
+    _G.vim.api.nvim_buf_is_loaded = spy.new(function()
+      return true
+    end)
+    _G.vim.fn.buflisted = spy.new(function()
+      return 1
+    end)
+    _G.vim.api.nvim_buf_get_name = spy.new(function(bufnr)
+      if bufnr == 1 then
+        return "/path/to/visible.lua"
+      elseif bufnr == 2 then
+        return "/path/to/hidden.lua"
+      end
+      return ""
+    end)
+    _G.vim.api.nvim_buf_get_option = spy.new(function(bufnr, opt_name)
+      if opt_name == "modified" then
+        return false
+      elseif opt_name == "filetype" then
+        return "lua"
+      end
+      return nil
+    end)
+    _G.vim.api.nvim_buf_line_count = spy.new(function()
+      return 10
+    end)
+    _G.vim.fn.fnamemodify = spy.new(function(path, modifier)
+      if modifier == ":t" then
+        return path:match("[^/]+$") or path
+      end
+      return path
+    end)
+
+    local success, result = pcall(get_open_editors_handler, {})
+    expect(success).to_be_true()
+
+    local parsed_result = require("tests.busted_setup").json_decode(result.content[1].text)
+    expect(#parsed_result.tabs).to_be(2)
+
+    -- First tab is visible in window
+    expect(parsed_result.tabs[1].fileName).to_be("/path/to/visible.lua")
+    expect(parsed_result.tabs[1].isActive).to_be_true()
+    expect(parsed_result.tabs[1].isHidden).to_be_nil() -- Not hidden
+
+    -- Second tab is hidden buffer
+    expect(parsed_result.tabs[2].fileName).to_be("/path/to/hidden.lua")
+    expect(parsed_result.tabs[2].isActive).to_be_false()
+    expect(parsed_result.tabs[2].isHidden).to_be_true()
+    expect(parsed_result.tabs[2].groupIndex).to_be(-1)
+    expect(parsed_result.tabs[2].viewColumn).to_be(-1)
   end)
 end)
